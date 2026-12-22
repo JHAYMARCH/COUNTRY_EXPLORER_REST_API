@@ -1,279 +1,198 @@
-// Global variables
-let allCountries = [];        // All countries fetched from API
-let filteredCountries = [];   // Countries after search/filter
-let displayedCount = 12;      // Initially show 12 countries
-const countriesPerPage = 12;  // Load 12 more when "Show More" is clicked
+let allCountries = [];
+let filteredCountries = [];
+let displayedCount = 12;
+const countriesPerPage = 12;
 
-function normalizeCountryName(nameObj) {
-    const commonName = nameObj?.common || 'N/A';
-    if (commonName === 'United States Minor Outlying Islands') {
-        return { ...nameObj, common: 'United States of America' };
-    }
-    return nameObj || { common: 'N/A' };
+function toArray(value) {
+    if (Array.isArray(value)) return value;
+    if (value && typeof value === 'object') return Object.values(value);
+    return [];
 }
 
-// Initialize app
+function normalizeCountryName(name) {
+    if (typeof name === 'string' && name.trim()) return { common: name };
+    return { common: name?.common || 'N/A', official: name?.official || '' };
+}
+
+function formatText(value, fallback = 'N/A') {
+    if (Array.isArray(value)) return value.filter(Boolean).join(', ') || fallback;
+    return typeof value === 'string' && value.trim() ? value : fallback;
+}
+
+function normalizeCountry(country) {
+    const population = Number(country?.population);
+    return {
+        name: normalizeCountryName(country?.name),
+        capital: formatText(country?.capital),
+        region: formatText(country?.region),
+        subregion: formatText(country?.subregion),
+        population: Number.isFinite(population) ? population : 0,
+        flags: country?.flags && typeof country.flags === 'object' ? country.flags : {},
+        currencies: country?.currencies || {},
+        languages: country?.languages || {}
+    };
+}
+
+function countriesFromResponse(payload) {
+    if (Array.isArray(payload)) return payload;
+    if (Array.isArray(payload?.data)) return payload.data;
+    if (Array.isArray(payload?.countries)) return payload.countries;
+    throw new Error('Countries response did not contain an array.');
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
     try {
-        // Fetch countries from Node.js API
         await fetchData();
-
-        // Initially, show first 20 countries
-        filteredCountries = [...allCountries.slice(0, 20)];
-
-        // Populate initial country cards
-        displayedCount = 12;
+        filteredCountries = [...allCountries];
         populateCountryCards();
-
-        // Update stats
         updateStats();
-
-        // Setup search/filter and pagination buttons
         setupEventListeners();
         updatePaginationButtons();
-    } catch (err) {
-        console.error('Error initializing app:', err);
-        const noResults = document.getElementById('noResults');
-        noResults.style.display = 'block';
-        noResults.textContent = 'Failed to load countries. Please try again later.';
+    } catch (error) {
+        console.error('Error initializing app:', error);
+        document.getElementById('noResults').style.display = 'block';
+        document.getElementById('noResults').textContent = 'Failed to load countries. Please try again later.';
     }
 });
 
-// Fetch countries from Node.js API
 async function fetchData() {
-    try {
-        const response = await fetch('/countries');
-        if (!response.ok) {
-            throw new Error(`Countries request failed with status ${response.status}`);
-        }
-        const countries = await response.json();
-
-        // Normalize data to avoid missing fields
-        allCountries = countries.map(country => ({
-            name: normalizeCountryName(country.name),
-            capital: country.capital || 'N/A',
-            region: country.region || 'N/A',
-            subregion: country.subregion || 'N/A',
-            population: country.population || 0,
-            flags: country.flags || {},
-            currencies: country.currencies || {},
-            languages: country.languages || {}
-        }));
-    } catch (err) {
-        console.error('Error fetching countries:', err);
-        throw err;
-    }
+    const response = await fetch('/countries');
+    if (!response.ok) throw new Error(`Countries request failed with status ${response.status}`);
+    allCountries = countriesFromResponse(await response.json()).map(normalizeCountry);
 }
 
-// Setup search, filter, and pagination button events
 function setupEventListeners() {
-    const searchInput = document.getElementById('searchInput');
-    const regionFilter = document.getElementById('regionFilter');
-    const populationInput = document.getElementById('populationInput');
-    const showMoreBtn = document.getElementById('showMoreBtn');
-    const backBtn = document.getElementById('backBtn');
-
-    searchInput.addEventListener('input', () => {
-        displayedCount = 12; // Reset display on new search
-        filterCountries();
-    });
-
-    regionFilter.addEventListener('change', () => {
-        displayedCount = 12; // Reset display on new filter
-        filterCountries();
-    });
-
-    populationInput.addEventListener('input', () => {
-        displayedCount = 12; // Reset display on population filter change
-        filterCountries();
-    });
-
-    showMoreBtn.addEventListener('click', () => {
+    document.getElementById('searchInput').addEventListener('input', filterCountries);
+    document.getElementById('regionFilter').addEventListener('change', filterCountries);
+    document.getElementById('populationInput').addEventListener('input', filterCountries);
+    document.getElementById('showMoreBtn').addEventListener('click', () => {
         displayedCount += countriesPerPage;
         populateCountryCards();
         updatePaginationButtons();
     });
-
-    backBtn.addEventListener('click', () => {
+    document.getElementById('backBtn').addEventListener('click', () => {
         displayedCount = 12;
         populateCountryCards();
         updatePaginationButtons();
     });
 }
 
-// Filter countries based on search input and region
 function filterCountries() {
-    const searchValue = document.getElementById('searchInput').value.toLowerCase();
-    const regionValue = document.getElementById('regionFilter').value;
-    const populationValue = document.getElementById('populationInput').value.trim();
+    const search = document.getElementById('searchInput').value.trim().toLowerCase();
+    const region = document.getElementById('regionFilter').value;
+    const population = document.getElementById('populationInput').value.trim();
+    displayedCount = 12;
 
-    filteredCountries = allCountries.filter(country => {
-        const countryName = country.name.common.toLowerCase();
-        const matchesSearch = countryName.includes(searchValue);
-        const matchesRegion = !regionValue || country.region === regionValue;
-        const matchesPopulation = matchesPopulationFilter(country.population, populationValue);
-        return matchesSearch && matchesRegion && matchesPopulation;
-    });
-
+    filteredCountries = allCountries.filter(country =>
+        country.name.common.toLowerCase().includes(search) &&
+        (!region || country.region === region) &&
+        matchesPopulationFilter(country.population, population)
+    );
     populateCountryCards();
     updateStats();
     updatePaginationButtons();
 }
 
-function matchesPopulationFilter(population, filterValue) {
-    if (!filterValue) {
-        return true;
-    }
-
-    const value = filterValue.replaceAll(',', '').replaceAll(' ', '');
-
-    if (/^\d+-\d+$/.test(value)) {
-        const [min, max] = value.split('-').map(Number);
-        return population >= min && population <= max;
-    }
-
-    if (/^>=\d+$/.test(value)) {
-        return population >= Number(value.slice(2));
-    }
-
-    if (/^<=\d+$/.test(value)) {
-        return population <= Number(value.slice(2));
-    }
-
-    if (/^>\d+$/.test(value)) {
-        return population > Number(value.slice(1));
-    }
-
-    if (/^<\d+$/.test(value)) {
-        return population < Number(value.slice(1));
-    }
-
-    if (/^\d+$/.test(value)) {
-        return population === Number(value);
-    }
-
-    return true;
+function matchesPopulationFilter(population, value) {
+    if (!value) return true;
+    const filter = value.replace(/[ ,]/g, '');
+    const range = filter.match(/^(\d+)-(\d+)$/);
+    if (range) return population >= Number(range[1]) && population <= Number(range[2]);
+    const comparison = filter.match(/^(>=|<=|>|<)?(\d+)$/);
+    if (!comparison) return true;
+    const operator = comparison[1] || '=';
+    const amount = Number(comparison[2]);
+    return operator === '>=' ? population >= amount : operator === '<=' ? population <= amount : operator === '>' ? population > amount : operator === '<' ? population < amount : population === amount;
 }
 
-// Populate country cards
 function populateCountryCards() {
     const container = document.getElementById('country-cards-container');
     const noResults = document.getElementById('noResults');
-
-    container.innerHTML = '';
-
-    if (!filteredCountries || filteredCountries.length === 0) {
+    container.replaceChildren();
+    if (!filteredCountries.length) {
         container.style.display = 'none';
         noResults.style.display = 'block';
         noResults.textContent = 'No countries found.';
         return;
     }
-
     container.style.display = 'grid';
     noResults.style.display = 'none';
-
-    // Slice countries to display only up to displayedCount
-    const countriesToDisplay = filteredCountries.slice(0, displayedCount);
-
-    countriesToDisplay.forEach(country => {
-        const card = createCountryCard(country);
-        container.appendChild(card);
-    });
+    filteredCountries.slice(0, displayedCount).forEach(country => container.appendChild(createCountryCard(country)));
 }
 
-// Create a single country card element
+function currencyNames(currencies) {
+    return toArray(currencies).map(currency => typeof currency === 'string' ? currency : currency?.name || currency?.code).filter(Boolean);
+}
+
+function languageNames(languages) {
+    return toArray(languages).map(language => typeof language === 'string' ? language : language?.name || language?.common || language?.official).filter(Boolean);
+}
+
 function createCountryCard(country) {
-    const card = document.createElement('div');
+    const card = document.createElement('article');
     card.className = 'country-card';
     card.style.cursor = 'pointer';
+    const flag = country.flags.png || country.flags.svg;
+    const currency = currencyNames(country.currencies)[0] || 'N/A';
 
-    const flagImage = country.flags?.png || country.flags?.svg || null;
-
-    const currencies = Object.values(country.currencies || {});
-    const firstCurrency = currencies[0] || { name: 'N/A', symbol: '' };
-    const currencyDisplay = `${firstCurrency.symbol || ''} ${firstCurrency.name}`.trim();
-
-    const population = country.population.toLocaleString();
-
-    let flagHTML = '';
-    if (flagImage) {
-        flagHTML = `<img src="${flagImage}" alt="${country.name.common} flag" class="country-flag" loading="lazy">`;
+    const flagContainer = document.createElement('div');
+    flagContainer.className = 'flag-container';
+    if (flag) {
+        const image = document.createElement('img');
+        image.src = flag;
+        image.alt = `${country.name.common} flag`;
+        image.className = 'country-flag';
+        image.loading = 'lazy';
+        image.addEventListener('error', () => { image.replaceWith(Object.assign(document.createElement('div'), { className: 'flag-placeholder', textContent: '🌍' })); }, { once: true });
+        flagContainer.appendChild(image);
     } else {
-        flagHTML = `<div class="flag-placeholder">🌍</div>`;
+        flagContainer.textContent = '🌍';
+        flagContainer.classList.add('flag-placeholder');
     }
+    card.appendChild(flagContainer);
 
-    card.innerHTML = `
-        <div class="flag-container">
-            ${flagHTML}
-        </div>
-        <h2>${country.name.common}</h2>
-        <div class="country-card-content">
-            <div class="country-info">
-                <span class="info-label">Capital</span>
-                <span class="info-value">${country.capital}</span>
-            </div>
-            <div class="country-info">
-                <span class="info-label">Region</span>
-                <span class="info-value">${country.region}</span>
-            </div>
-            <div class="country-info">
-                <span class="info-label">Population</span>
-                <span class="info-value">${population}</span>
-            </div>
-            <div class="country-info">
-                <span class="info-label">Currency</span>
-                <span class="info-value">${currencyDisplay}</span>
-            </div>
-        </div>
-    `;
-
+    const title = document.createElement('h2');
+    title.textContent = country.name.common;
+    card.appendChild(title);
+    const content = document.createElement('div');
+    content.className = 'country-card-content';
+    [['Capital', country.capital], ['Region', country.region], ['Population', country.population ? country.population.toLocaleString() : 'N/A'], ['Currency', currency]].forEach(([label, value]) => {
+        const row = document.createElement('div');
+        row.className = 'country-info';
+        const labelEl = document.createElement('span');
+        labelEl.className = 'info-label';
+        labelEl.textContent = label;
+        const valueEl = document.createElement('span');
+        valueEl.className = 'info-value';
+        valueEl.textContent = value;
+        row.append(labelEl, valueEl);
+        content.appendChild(row);
+    });
+    card.appendChild(content);
     card.addEventListener('click', () => countryCardHandler(country));
-
     return card;
-}
-
-function getFormattedCurrencies(currencies) {
-    const formatted = Object.values(currencies || {})
-        .map(currency => currency?.name)
-        .filter(Boolean);
-
-    return formatted.length ? formatted.join(', ') : 'N/A';
-}
-
-function getFormattedLanguages(languages) {
-    const formatted = Object.values(languages || {}).filter(Boolean);
-    return formatted.length ? formatted.join(', ') : 'N/A';
 }
 
 function countryCardHandler(country) {
     const params = new URLSearchParams({
-        name: country.name?.common || 'N/A',
-        capital: Array.isArray(country.capital) ? country.capital.join(', ') : (country.capital || 'N/A'),
-        region: country.region || 'N/A',
-        subregion: country.subregion || 'N/A',
-        population: String(country.population || 0),
-        flag: country.flags?.png || country.flags?.svg || '',
-        currencies: getFormattedCurrencies(country.currencies),
-        languages: getFormattedLanguages(country.languages)
+        name: country.name.common,
+        capital: country.capital,
+        region: country.region,
+        subregion: country.subregion,
+        population: String(country.population),
+        flag: country.flags.png || country.flags.svg || '',
+        currencies: currencyNames(country.currencies).join(', ') || 'N/A',
+        languages: languageNames(country.languages).join(', ') || 'N/A'
     });
-
-    window.location.href = `detail.html?${params.toString()}`;
+    window.location.href = `detail.html?${params}`;
 }
 
-// Update total and displayed stats
 function updateStats() {
-    const totalCountriesEl = document.getElementById('totalCountries');
-    const displayedCountriesEl = document.getElementById('displayedCountries');
-
-    totalCountriesEl.textContent = allCountries.length;      // Total fetched countries
-    displayedCountriesEl.textContent = filteredCountries.length; // Filtered/displayed count
+    document.getElementById('totalCountries').textContent = allCountries.length;
+    document.getElementById('displayedCountries').textContent = filteredCountries.length;
 }
 
-// Update pagination buttons
 function updatePaginationButtons() {
-    const showMoreBtn = document.getElementById('showMoreBtn');
-    const backBtn = document.getElementById('backBtn');
-
-    backBtn.style.display = displayedCount > 12 ? 'inline-block' : 'none';
-    showMoreBtn.style.display = displayedCount < filteredCountries.length ? 'inline-block' : 'none';
+    document.getElementById('backBtn').style.display = displayedCount > 12 ? 'inline-block' : 'none';
+    document.getElementById('showMoreBtn').style.display = displayedCount < filteredCountries.length ? 'inline-block' : 'none';
 }
