@@ -162,7 +162,7 @@ function createCountryCard(country) {
         image.src = flag;
         image.alt = `${country.name.common} flag`;
         image.className = 'country-flag';
-        image.loading = 'lazy';
+        image.setAttribute('loading', 'lazy');
         image.addEventListener('error', () => { image.replaceWith(Object.assign(document.createElement('div'), { className: 'flag-placeholder', textContent: '🌍' })); }, { once: true });
         flagContainer.appendChild(image);
     } else {
