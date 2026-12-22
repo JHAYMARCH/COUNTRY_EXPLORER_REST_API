@@ -91,16 +91,38 @@ function filterCountries() {
     updatePaginationButtons();
 }
 
+function parsePopulationValue(value) {
+    const match = String(value).toLowerCase().match(/^(\d+(?:\.\d+)?)([kmb])?$/);
+    if (!match) return null;
+
+    const multiplier = { k: 1e3, m: 1e6, b: 1e9 };
+    return Number(match[1]) * (multiplier[match[2]] || 1);
+}
+
 function matchesPopulationFilter(population, value) {
     if (!value) return true;
-    const filter = value.replace(/[ ,]/g, '');
-    const range = filter.match(/^(\d+)-(\d+)$/);
-    if (range) return population >= Number(range[1]) && population <= Number(range[2]);
-    const comparison = filter.match(/^(>=|<=|>|<)?(\d+)$/);
+    const filter = value.toLowerCase().replace(/[ ,]/g, '');
+    const range = filter.match(/^(.+)-(.+)$/);
+
+    if (range) {
+        const min = parsePopulationValue(range[1]);
+        const max = parsePopulationValue(range[2]);
+        return min !== null && max !== null ? population >= min && population <= max : true;
+    }
+
+    const comparison = filter.match(/^(>=|<=|>|<|=)?(.+)$/);
     if (!comparison) return true;
-    const operator = comparison[1] || '=';
-    const amount = Number(comparison[2]);
-    return operator === '>=' ? population >= amount : operator === '<=' ? population <= amount : operator === '>' ? population > amount : operator === '<' ? population < amount : population === amount;
+
+    const amount = parsePopulationValue(comparison[2]);
+    if (amount === null) return true;
+
+    switch (comparison[1] || '=') {
+        case '>=': return population >= amount;
+        case '<=': return population <= amount;
+        case '>': return population > amount;
+        case '<': return population < amount;
+        default: return population === amount;
+    }
 }
 
 function populateCountryCards() {
