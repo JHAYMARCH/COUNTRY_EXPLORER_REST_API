@@ -104,6 +104,9 @@
         if (flag) {
             flagEl.src = flag;
             flagEl.alt = `${name} flag`;
+            flagEl.addEventListener("error", () => {
+                flagEl.style.display = "none";
+            }, { once: true });
         } else {
             flagEl.style.display = "none";
         }
