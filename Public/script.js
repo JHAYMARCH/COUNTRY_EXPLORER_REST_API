@@ -137,7 +137,12 @@ function populateCountryCards() {
     }
     container.style.display = 'grid';
     noResults.style.display = 'none';
-    filteredCountries.slice(0, displayedCount).forEach(country => container.appendChild(createCountryCard(country)));
+
+    const fragment = document.createDocumentFragment();
+    filteredCountries.slice(0, displayedCount).forEach(country => {
+        fragment.appendChild(createCountryCard(country));
+    });
+    container.appendChild(fragment);
 }
 
 function currencyNames(currencies) {
