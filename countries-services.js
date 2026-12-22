@@ -2,11 +2,32 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 
+function getCountriesFromSandbox(sandbox) {
+  const exported = sandbox.module.exports;
+  const candidates = [
+    exported,
+    exported && exported.data,
+    sandbox.data,
+  ];
+
+  const countries = candidates.find(Array.isArray);
+  if (!countries) {
+    throw new Error("data.js must expose an array via module.exports, module.exports.data, or data");
+  }
+
+  return countries;
+}
+
 async function fetchCountries() {
   const code = fs.readFileSync(path.join(__dirname, "data.js"), "utf8");
-  const sandbox = { data: [] };
-  vm.runInNewContext(code, sandbox);
-  return sandbox.data;
+  const sandbox = {
+    data: undefined,
+    module: { exports: {} },
+  };
+  sandbox.exports = sandbox.module.exports;
+
+  vm.runInNewContext(code, sandbox, { filename: "data.js" });
+  return getCountriesFromSandbox(sandbox);
 }
 
 module.exports = { fetchCountries };
