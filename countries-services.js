@@ -1,12 +1,12 @@
-const apiUrl =
-  "https://restcountries.com/v3.1/all?fields=name,capital,flags,currencies,languages,region,subregion,population";
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
 
 async function fetchCountries() {
-  const res = await fetch(apiUrl, { redirect: "follow" });
-  if (!res.ok) {
-    throw new Error(`REST Countries API failed with status ${res.status}`);
-  }
-  return res.json();
+  const code = fs.readFileSync(path.join(__dirname, "data.js"), "utf8");
+  const sandbox = { data: [] };
+  vm.runInNewContext(code, sandbox);
+  return sandbox.data;
 }
 
 module.exports = { fetchCountries };
