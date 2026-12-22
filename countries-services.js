@@ -12,7 +12,9 @@ function getCountriesFromSandbox(sandbox) {
 
   const countries = candidates.find(Array.isArray);
   if (!countries) {
-    throw new Error("data.js must expose an array via module.exports, module.exports.data, or data");
+    throw new Error(
+      "data.js must expose an array via module.exports, module.exports.data, or data"
+    );
   }
 
   return countries;
