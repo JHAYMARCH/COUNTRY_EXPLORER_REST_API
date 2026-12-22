@@ -1,4 +1,5 @@
-let data = [
+// `var` publishes this array to VM sandboxes; CommonJS export below supports direct loading too.
+var data = [
   {
       "name": {
           "common": "India",
@@ -841,3 +842,5 @@ let data = [
       ]
   }
 ]
+
+module.exports = data;
