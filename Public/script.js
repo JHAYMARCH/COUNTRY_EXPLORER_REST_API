@@ -43,11 +43,9 @@ function countriesFromResponse(payload) {
 document.addEventListener('DOMContentLoaded', async () => {
     try {
         await fetchData();
-        filteredCountries = [...allCountries];
-        populateCountryCards();
-        updateStats();
         setupEventListeners();
-        updatePaginationButtons();
+        // Apply any browser-restored filter values on first render.
+        filterCountries();
     } catch (error) {
         console.error('Error initializing app:', error);
         document.getElementById('noResults').style.display = 'block';
